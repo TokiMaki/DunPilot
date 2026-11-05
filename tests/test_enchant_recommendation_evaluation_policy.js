@@ -237,8 +237,13 @@ function testDealerAndBufferTierEfficiencyPruning() {
   };
   assert.deepEqual(
     removeInefficientLowerTierEnchants([materialLow, paidMiddle], false),
+    [materialLow, paidMiddle],
+    'explicit top-tier material enchant is not downgraded by its acquisition method',
+  );
+  assert.deepEqual(
+    removeInefficientLowerTierEnchants([{ ...materialLow, tier: '재료' }, paidMiddle], false),
     [paidMiddle],
-    'material enchant uses tier rank zero',
+    'material enchant without an explicit tier retains the existing rank zero',
   );
 
   const epsilonLow = {
@@ -314,7 +319,39 @@ function testViewImportAndPolicyAssemblyContract() {
   );
 }
 
+function testMaterialEnchantIncludeGroupsUseAcquisitionInsteadOfMaterialName() {
+  const view = normalizeSource(readFileSync(new URL('../src/dnfHellTool/enchantView.js', import.meta.url), 'utf8'));
+  const start = view.indexOf('function getEnchantIncludeGroups(');
+  const end = view.indexOf('\nfunction ', start + 1);
+  const getGroups = new Function('isMaterialEnchantAcquisition', `${view.slice(start, end)}; return getEnchantIncludeGroups;`)(
+    createPolicy().isMaterialEnchantAcquisition,
+  );
+  for (const role of ['dealer', 'buffer']) {
+    for (const materialLabel of ['은화', '빛망울', '조각']) {
+      assert.deepEqual(getGroups({
+        sourceType: 'enchant', role, tier: materialLabel,
+        acquisition: { type: 'material', label: '재료 구매', materialLabel },
+      }), ['마법부여:가성비']);
+    }
+    assert.deepEqual(getGroups({ sourceType: 'enchant', role, tier: '종결' }), ['마법부여:종결']);
+    for (const tier of ['종결', '준종결']) {
+      const row = {
+        sourceType: 'enchant', role, slot: '목걸이', tier,
+        acquisition: { type: 'material', label: '각인된 악몽 재료 구매', materialLabel: '조각' },
+      };
+      assert.deepEqual(getGroups(row), [`마법부여:${tier}`]);
+      assert.equal(createPolicy().hasHigherEnchantTierCandidate(
+        { sourceType: 'enchant', role, slot: '목걸이', tier: '가성비' }, [row],
+      ), true);
+      assert.equal(createPolicy().hasHigherEnchantTierCandidate(row, [
+        { sourceType: 'enchant', role, slot: '목걸이', tier },
+      ]), false);
+    }
+  }
+}
+
 const tests = [
+  testMaterialEnchantIncludeGroupsUseAcquisitionInsteadOfMaterialName,
   testFactoryContractDependencyOrderAliasesAndPrivacy,
   testCostPerPointOnePercentAndMaterialFlagForwarding,
   testAcquisitionClassifications,

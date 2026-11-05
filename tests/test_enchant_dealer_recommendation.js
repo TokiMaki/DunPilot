@@ -980,7 +980,26 @@ function testInputImmutability() {
   assert.deepEqual(baseline, baselineSnapshot);
 }
 
+function testTopTierMaterialAndAuctionAlternativesRemainSeparate() {
+  const { getRepresentativeRecommendationRows } = createRecommendation();
+  for (const tier of ['종결', '준종결', '가성비']) {
+    const normal = {
+      sourceType: 'enchant', slot: '팔찌', tier, itemId: 'auction',
+      effects: { finalDamage: 2 }, auction: { minUnitPrice: 35000000 },
+    };
+    const material = { ...normal, itemId: 'material', acquisition: { label: '재료 구매' } };
+    const cheaper = { ...normal, itemId: 'cheaper-auction', auction: { minUnitPrice: 34000000 } };
+    const result = getRepresentativeRecommendationRows(
+      [normal, material, cheaper], [{ slot: '팔찌', effects: {} }], null, null, null,
+      { stat: 6500, statName: '힘', baseStat: 800, element: 330, attack: 4000 },
+    );
+    assert.deepEqual(result.map((row) => row.itemId).sort(),
+      tier === '종결' ? ['cheaper-auction', 'material'] : ['material']);
+  }
+}
+
 const tests = [
+  testTopTierMaterialAndAuctionAlternativesRemainSeparate,
   testFactoryContract,
   testReplacementDamageFormulas,
   testRelicCraftUsesNormalizedEquipmentBodies,

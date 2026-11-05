@@ -43,6 +43,7 @@ import {
 import { createEnchantOathProgression } from './enchantOathProgression.js';
 import { createEnchantOathAcquisition } from './enchantOathAcquisition.js';
 import { createEnchantAvatarRecommendationSource } from './enchantAvatarRecommendationSource.js';
+import { buildRareAvatarSetTarget, restoreRareAvatarSetTarget } from './enchantRareAvatarSet.js';
 import { createEnchantTitleRecommendationSource } from './enchantTitleRecommendationSource.js';
 import { createEnchantDealerDamageMetric } from './enchantDealerDamageMetric.js';
 import { createEnchantRecommendationEvaluationPolicy } from './enchantRecommendationEvaluationPolicy.js';
@@ -759,8 +760,7 @@ const {
 });
 
 function getEnchantIncludeGroups(row = {}) {
-  const materialLabel = row?.acquisition?.materialLabel || row?.acquisition?.materialItemName || '';
-  if (row.sourceType === 'enchant' && MATERIAL_ENCHANT_MATERIAL_ORDER.some((label) => String(materialLabel).includes(label))) {
+  if (isMaterialEnchantAcquisition(row) && !['종결', '준종결'].includes(row.tier)) {
     return ['마법부여:가성비'];
   }
   if (row.sourceType === 'enchant') return [`마법부여:${row.tier || '일반'}`];
@@ -778,6 +778,7 @@ function getEnchantIncludeGroups(row = {}) {
     ];
   }
   if (row.sourceType === 'avatar') {
+    if (row.kind === 'rareAvatarSet') return ['아바타:클레압'];
     return [`아바타:${row.kind === 'platinumEmblem' ? '플래티넘 엠블렘' : '엠블렘'}`];
   }
   if (row.sourceType === 'blackFang') return ['장비:흑아'];
@@ -2035,6 +2036,7 @@ function collapseOathBodyUpgradeRows(rows = [], selectedIndex = 0) {
 }
 
 function getSimulatorExclusiveGroupKey(row = {}) {
+  if (row.sourceType === 'avatar' && row.kind === 'rareAvatarSet') return 'rareAvatarSet';
   return getBufferEnchantExclusiveGroupKey(row)
     || getBufferCreatureArtifactExclusiveGroupKey(row)
     || getBufferUpgradeExclusiveGroupKey(row)
@@ -2068,6 +2070,7 @@ function getSimulatorExclusiveGroupKey(row = {}) {
 }
 
 function getSimulatorCandidateSignature(row = {}) {
+  if (row.sourceType === 'avatar' && row.kind === 'rareAvatarSet') return `rareAvatarSet:${row.itemId}`;
   return getBufferEnchantCandidateSignature(row)
     || getBufferCreatureArtifactCandidateSignature(row)
     || getBufferUpgradeCandidateSignature(row)
@@ -3050,8 +3053,10 @@ export function installEnchantView(ctx) {
       const referenceSlot = (referenceAvatar.slots || [])
         .find((slot) => slot?.slotId === row.targetSlotId);
       const baseSlot = baseAvatarBySlotId.get(row.targetSlotId);
-      if (!referenceSlot || !baseSlot) return;
-      referenceSlot.emblems = cloneSimulatorValue(baseSlot.emblems || [null, null]);
+      if (!referenceSlot) return;
+      referenceSlot.emblems = simulator.simulatedAvatar?.rareAvatarSetSlotIds?.includes(row.targetSlotId)
+        ? [null, null]
+        : cloneSimulatorValue(baseSlot?.emblems || [null, null]);
       avatarReferenceBaselineBySlotId.set(
         row.targetSlotId,
         buildSimulatedDamageBaseline(
@@ -3201,6 +3206,8 @@ export function installEnchantView(ctx) {
         simulatedAvatar: cloneSimulatorValue(baseAvatar),
         avatarEmblemChangesBySocket: {},
         avatarPlatinumChangesBySlot: {},
+        avatarBodyChangesBySource: {},
+        avatarSetRecommendation: null,
         baseCreature,
         simulatedCreature: cloneSimulatorValue(baseCreature),
         creatureChangesBySource: {},
@@ -3280,6 +3287,8 @@ export function installEnchantView(ctx) {
       baseAvatar,
       simulatedAvatar: cloneSimulatorValue(baseAvatar),
       avatarPlatinumChangesBySlot: {},
+      avatarBodyChangesBySource: {},
+      avatarSetRecommendation: null,
       baseCreature,
       simulatedCreature: cloneSimulatorValue(baseCreature),
       baseCreatureArtifacts,
@@ -3425,6 +3434,9 @@ export function installEnchantView(ctx) {
   }
 
   function resolveDealerSimulatorTarget(row = {}) {
+    if (row.sourceType === 'avatar' && row.kind === 'rareAvatarSet' && row.targetAvatarSlots?.length) {
+      return { targetTab: 'avatar', targetSlot: '아바타', applyType: 'replaceAvatarSet', changedSlots: row.targetAvatarSlots.map((slot) => `avatar:${slot.slotId}`) };
+    }
     if (
       state.currentBufferBaseline?.isBuffer
       && !OATH_DECISION_VARIANT_SOURCE_TYPES.has(row.sourceType)
@@ -3593,7 +3605,7 @@ export function installEnchantView(ctx) {
     }
     if (row.sourceType === 'avatar' && row.kind === 'platinumEmblem') {
       const targetSlotId = String(row.targetSlotId || '').trim();
-      const baseSlot = (state.dealerSimulator?.baseAvatar?.slots || [])
+      const baseSlot = (state.dealerSimulator?.simulatedAvatar?.slots || [])
         .find((slot) => slot?.slotId === targetSlotId);
       if (
         !targetSlotId
@@ -3677,6 +3689,9 @@ export function installEnchantView(ctx) {
       };
     }
     if (!row?.bufferSimulatorSupported) return null;
+    if (row.sourceType === 'avatar' && row.kind === 'rareAvatarSet' && row.targetAvatarSlots?.length) {
+      return { targetTab: 'avatar', targetSlot: '아바타', applyType: 'replaceAvatarSet', baseRelativeChanges: cloneSimulatorValue(row.bufferBaseRelativeChanges), changedSlots: row.targetAvatarSlots.map((slot) => `avatar:${slot.slotId}`) };
+    }
     if (row.sourceType === 'equipmentTune') {
       if (
         !Array.isArray(row.tunePlan?.slotChanges)
@@ -3762,7 +3777,7 @@ export function installEnchantView(ctx) {
     }
     if (row.sourceType === 'avatar' && row.kind === 'platinumEmblem') {
       const targetSlotId = String(row.targetSlotId || '').trim();
-      const baseSlot = (simulator.baseAvatar?.slots || [])
+      const baseSlot = (simulator.simulatedAvatar?.slots || [])
         .find((slot) => slot?.slotId === targetSlotId);
       if (
         !targetSlotId
@@ -3958,6 +3973,10 @@ export function installEnchantView(ctx) {
   function rebuildBufferSimulatorCalculationState() {
     const simulator = state.dealerSimulator;
     if (simulator?.role !== 'buffer') return;
+    const avatarSetRow = simulator.avatarSetRecommendation;
+    if (avatarSetRow) {
+      simulator.avatarBodyChangesBySource = { rareAvatarSet: cloneSimulatorValue(avatarSetRow.bufferSimulatorChanges || {}) };
+    }
     simulator.currentBufferScore = calculateBufferScore(
       simulator.baseBaseline,
       resolveBufferNetChanges(
@@ -4083,6 +4102,7 @@ export function installEnchantView(ctx) {
     'switchingPlatinumChangesBySlot',
     'avatarEmblemChangesBySocket',
     'avatarPlatinumChangesBySlot',
+    'avatarBodyChangesBySource',
     'switchingAvatarEmblemOverlaysBySocket',
   ];
   const SIMULATOR_SNAPSHOT_STATE_KEYS = [
@@ -4093,6 +4113,7 @@ export function installEnchantView(ctx) {
     'totalGold',
     'currentBufferScore',
     'lastChangedTarget',
+    'avatarSetRecommendation',
   ];
 
   function createSimulatorSnapshot() {
@@ -4253,8 +4274,10 @@ export function installEnchantView(ctx) {
       .find((avatarSlot) => avatarSlot?.slotId === target.targetSlotId);
     const baseSlot = (simulator.baseAvatar?.slots || [])
       .find((avatarSlot) => avatarSlot?.slotId === target.targetSlotId);
-    if (!slot || !baseSlot) return false;
-    const regularSockets = cloneSimulatorValue(baseSlot.emblems || []).slice(0, 2);
+    if (!slot) return false;
+    const regularSockets = simulator.simulatedAvatar?.rareAvatarSetSlotIds?.includes(target.targetSlotId)
+      ? [null, null]
+      : cloneSimulatorValue(baseSlot?.emblems || []).slice(0, 2);
     while (regularSockets.length < 2) regularSockets.push(null);
     for (const change of row.socketChanges || []) {
       const socketIndex = Number(change?.socketIndex);
@@ -4268,6 +4291,8 @@ export function installEnchantView(ctx) {
       };
     }
     slot.emblems = regularSockets;
+    slot.simulatedEmblems = true;
+    slot.simulatedEmblemSocketIndexes = (row.socketChanges || []).map((change) => Number(change.socketIndex));
     if (simulator.role === 'buffer') {
       const socketPrefix = `${target.targetSlotId}:`;
       Object.keys(simulator.avatarEmblemChangesBySocket || {}).forEach((socketKey) => {
@@ -5323,6 +5348,40 @@ export function installEnchantView(ctx) {
   }
 
   const simulatorActionAdapters = {
+    replaceAvatarSet: {
+      apply: (row) => {
+        const simulator = state.dealerSimulator;
+        simulator.simulatedAvatar = normalizeAvatarSimulatorState(buildRareAvatarSetTarget(simulator.simulatedAvatar, row));
+        simulator.avatarSetRecommendation = cloneSimulatorValue(row);
+        if (simulator.role === 'buffer') rebuildBufferSimulatorCalculationState();
+        else rebuildDealerSimulatorCalculationState();
+        return true;
+      },
+      remove: () => {
+        const simulator = state.dealerSimulator;
+        const replacedSlots = new Set(simulator.simulatedAvatar?.rareAvatarSetSlotIds || []);
+        for (const [groupKey, selection] of Object.entries(simulator.activeSelectionByGroup || {})) {
+          const row = getAppliedSelectionRecommendationSnapshot(selection) || {};
+          if (row.sourceType !== 'avatar' || !replacedSlots.has(row.targetSlotId)) continue;
+          const baseSlot = (simulator.baseAvatar?.slots || []).find((slot) => slot.slotId === row.targetSlotId);
+          if (
+            (row.kind === 'platinumEmblem' && baseSlot?.itemRarity !== '레어')
+            || (row.kind === 'brilliantEmblem' && !baseSlot)
+          ) {
+            if (!removeSimulatorAction(selection)) return false;
+            delete simulator.activeSelectionByGroup[groupKey];
+          }
+        }
+        simulator.simulatedAvatar = restoreRareAvatarSetTarget(
+          simulator.baseAvatar, simulator.simulatedAvatar, simulator.avatarSetRecommendation,
+        );
+        simulator.avatarSetRecommendation = null;
+        simulator.avatarBodyChangesBySource = {};
+        if (simulator.role === 'buffer') rebuildBufferSimulatorCalculationState();
+        else rebuildDealerSimulatorCalculationState();
+        return true;
+      },
+    },
     replaceEnchant: {
       apply: replaceSimulatedEnchant,
       remove: (selection) => restoreSimulatedEnchantSlotToBase(selection.targetSlot),
@@ -6022,8 +6081,13 @@ export function installEnchantView(ctx) {
       .find((slot) => slot?.slotId === targetSlotId);
     const simulatedSlot = (simulator.simulatedAvatar?.slots || [])
       .find((slot) => slot?.slotId === targetSlotId);
-    if (!baseSlot || !simulatedSlot) return false;
-    simulatedSlot.emblems = cloneSimulatorValue(baseSlot.emblems || [null, null]);
+    if (!simulatedSlot) return false;
+    simulatedSlot.emblems = cloneSimulatorValue(baseSlot?.emblems || [null, null]);
+    delete simulatedSlot.simulatedEmblems;
+    delete simulatedSlot.simulatedEmblemSocketIndexes;
+    if (simulator.avatarSetRecommendation?.targetAvatarSlots?.some((slot) => slot.slotId === targetSlotId)) {
+      simulatedSlot.emblems = [null, null];
+    }
     if (simulator.role === 'buffer') {
       const socketPrefix = `${targetSlotId}:`;
       Object.keys(simulator.avatarEmblemChangesBySocket || {}).forEach((socketKey) => {
@@ -6045,10 +6109,11 @@ export function installEnchantView(ctx) {
       .find((slot) => slot?.slotId === targetSlotId);
     const simulatedSlot = (simulator.simulatedAvatar?.slots || [])
       .find((slot) => slot?.slotId === targetSlotId);
-    if (!baseSlot || !simulatedSlot) return false;
-    simulatedSlot.platinumEmblems = cloneSimulatorValue(baseSlot.platinumEmblems || []);
+    if (!simulatedSlot) return false;
+    const replacedBody = simulator.simulatedAvatar?.rareAvatarSetSlotIds?.includes(targetSlotId);
+    simulatedSlot.platinumEmblems = replacedBody ? [] : cloneSimulatorValue(baseSlot?.platinumEmblems || []);
     simulatedSlot.recognizedPlatinumLevelContribution = Number(
-      baseSlot.recognizedPlatinumLevelContribution || 0,
+      replacedBody ? 0 : baseSlot?.recognizedPlatinumLevelContribution || 0,
     );
     delete simulator.avatarPlatinumChangesBySlot[targetSlotId];
     if (simulator.role === 'buffer') rebuildBufferSimulatorCalculationState();
@@ -6691,6 +6756,7 @@ export function installEnchantView(ctx) {
     SIMULATOR_CHANGE_STATE_KEYS.forEach((key) => {
       if (key in simulator) simulator[key] = {};
     });
+    simulator.avatarSetRecommendation = null;
     if (simulator.role === 'buffer') simulator.currentBufferScore = simulator.baseBufferScore;
     else rebuildDealerSimulatorCalculationState();
     simulator.totalGold = 0;
@@ -7022,7 +7088,7 @@ export function installEnchantView(ctx) {
       ...getSwitchingCreatureRows(state.switchingCreatureRecommendations),
       ...getSwitchingFragmentRows(state.switchingFragmentRecommendations),
       ...getAuraRows(state.auraUpgradeGroups),
-      ...getAvatarRows(state.currentAvatar, state.currentTitle, state.currentDamageBaseline),
+      ...getAvatarRows(state.currentAvatar, state.currentTitle, state.currentDamageBaseline, getActiveAvatar()),
       ...getUpgradeRows(
         getActiveEquipmentUpgrades(),
         state.upgradeExpectedDb,

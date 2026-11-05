@@ -19,6 +19,7 @@ const DEFAULT_INCLUDE_KEYS = [
   '버프강화:크리쳐',
   '버프강화:짙편린',
   '버프강화:아바타',
+  '아바타:클레압',
   '아바타:엠블렘',
   '아바타:플래티넘 엠블렘',
   '강화/증폭:강화',
@@ -30,6 +31,7 @@ const DEFAULT_INCLUDE_KEYS = [
   '장비:축성',
   '유일:제작',
   '유일:정밀',
+  '서약:본체',
   '서약:조율',
   '서약:묵언',
   '서약:초월/정가',
@@ -225,15 +227,11 @@ test('storage null은 기본 HTML과 기본-disabled 서약 상태를 보존한�
   assert.deepEqual(storage.calls, []);
   controls.renderEnchantIncludeControls();
 
-  assert.equal(includeControls.innerHTML.length, 9047);
-  assert.equal(
-    sha256(includeControls.innerHTML),
-    'e839dbdaaca4365c457b325d73e7412d9eab9cc7fbe50a31e57e7aeea291c0ce',
-  );
-  assert.equal(includeControls.inputs.length, 27);
+  assert.deepEqual(includeControls.inputs.map((input) => input.value), DEFAULT_INCLUDE_KEYS);
+  assert.equal(getInput(includeControls, '아바타:클레압').checked, true);
   assert.equal(getInput(includeControls, '서약:묵언').checked, true);
   assert.equal(getInput(includeControls, '서약:초월/정가').checked, true);
-  assert.equal(checkedValues(includeControls).length, 27);
+  assert.equal(checkedValues(includeControls).length, DEFAULT_INCLUDE_KEYS.length);
   assert.deepEqual(storage.calls, [['getItem', INCLUDE_KEY]]);
 });
 
@@ -390,7 +388,7 @@ test('legacy 흑아 탭 체크 상태는 장비 흑아로 이동한다', () => {
   assertStoredJson(storage, KNOWN_KEY, DEFAULT_INCLUDE_KEYS);
 });
 
-test('legacy fixture HTML 해시를 보존한다', () => {
+test('legacy 선택을 신규 클레압 항목 추가 후에도 보존한다', () => {
   const storage = new FakeStorage({
     [INCLUDE_KEY]: JSON.stringify(['마법부여:가성비', '서약:초월']),
   });
@@ -398,10 +396,8 @@ test('legacy fixture HTML 해시를 보존한다', () => {
 
   controls.renderEnchantIncludeControls();
 
-  assert.equal(
-    sha256(includeControls.innerHTML),
-    '26ffaa65e5b9e938499a93ce5d75d33865433268b2d28c922615233abb80aac7',
-  );
+  assert.equal(getInput(includeControls, '마법부여:가성비').checked, true);
+  assert.equal(getInput(includeControls, '서약:초월/정가').checked, true);
 });
 
 test('신규 일반 key는 자동 체크하고 신규 default-disabled key는 체크하지 않는다', () => {

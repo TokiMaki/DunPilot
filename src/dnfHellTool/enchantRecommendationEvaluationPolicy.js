@@ -82,11 +82,11 @@ export function createEnchantRecommendationEvaluationPolicy(deps) {
   }
 
   function getEnchantTierRank(row = {}) {
-    if (isMaterialEnchantAcquisition(row)) return 0;
     const tier = String(row.tier || '').trim();
     if (tier === '가성비') return 0;
     if (tier === '준종결') return 1;
     if (tier === '종결') return 2;
+    if (isMaterialEnchantAcquisition(row)) return 0;
     return null;
   }
 

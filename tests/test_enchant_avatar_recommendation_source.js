@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as avatarSourceModule from '../src/dnfHellTool/enchantAvatarRecommendationSource.js';
+import { buildRareAvatarSetTarget, restoreRareAvatarSetTarget, getAvatarBodyEffectsTotal } from '../src/dnfHellTool/enchantRareAvatarSet.js';
 
 const { createEnchantAvatarRecommendationSource } = avatarSourceModule;
 
@@ -637,7 +638,78 @@ function testEnchantViewImportAndAssemblyContract() {
   );
 }
 
+function testRareAvatarSetStatDeltaAndRestoration() {
+  const source = createAvatarSource();
+  const base = {
+    needsRareAvatarSet: true,
+    bodyEffects: { str: 65 },
+    recognizedTopOptionLevelContribution: 0,
+    slots: [
+      { slotId: 'SHOES', itemRarity: '상급', emblems: [{ effects: { str: 10 } }] },
+      { slotId: 'PANTS', itemRarity: '레어', platinumEmblems: [{ itemId: 'kept' }] },
+    ],
+  };
+  const candidate = {
+    kind: 'rareAvatarSet', itemId: 'box',
+    targetAvatarSlots: [
+      { slotId: 'SHOES', itemRarity: '레어', emblems: [] },
+      { slotId: 'JACKET', itemRarity: '레어', emblems: [] },
+    ],
+    targetAvatarBodyEffects: { str: 95 },
+    addedRareTopBottomCount: 1, targetTopOptionLevel: 1,
+    skillDamageMultiplier: 1.02,
+  };
+  const [row] = source.getAvatarRows({ avatar: base, recommendations: [candidate] });
+  assert.equal(row.effects.str, 20);
+  const target = buildRareAvatarSetTarget(base, row);
+  assert.equal(getAvatarBodyEffectsTotal(target, 'actual').str, 95);
+  assert.equal(getAvatarBodyEffectsTotal(target, 'equipmentScore').str, 125);
+  assert.equal(source.getAvatarRows({ avatar: base, recommendations: [candidate] }, {}, {}, target).length, 0);
+  assert.deepEqual(restoreRareAvatarSetTarget(base, target, row), base);
+  const overlayBase = structuredClone(base);
+  overlayBase.slots[0].emblems.push({ effects: { str: 17 } });
+  const overlay = structuredClone(overlayBase);
+  overlay.slots[0].emblems[0] = { effects: { str: 25 } };
+  overlay.slots[0].simulatedEmblems = true;
+  overlay.slots[0].simulatedEmblemSocketIndexes = [0];
+  const applied = buildRareAvatarSetTarget(overlay, row);
+  assert.equal(applied.slots[0].emblems[1], null);
+  const restored = restoreRareAvatarSetTarget(overlayBase, applied, row);
+  assert.equal(restored.slots[0].emblems[0].effects.str, 25);
+  assert.equal(restored.slots[0].emblems[1].effects.str, 17);
+  assert.equal(restored.slots[1].platinumEmblems[0].itemId, 'kept');
+}
+
+function testRareAvatarSetFollowupRecommendationsUseActiveSlots() {
+  const source = createAvatarSource();
+  const base = { needsRareAvatarSet: true, slots: [] };
+  const candidate = {
+    kind: 'rareAvatarSet', itemId: 'box',
+    targetAvatarSlots: [{ slotId: 'JACKET', itemRarity: '레어', emblems: [], platinumEmblems: [] }],
+    followupRecommendations: [
+      {
+        kind: 'platinumEmblem', itemId: 'platinum', targetSlotId: 'JACKET',
+        dealerPlatinumMetricPolicy: 'recognizedCoefficient',
+        targetPlatinumEmblem: { itemId: 'platinum', recognizedLevelContribution: 1 },
+      },
+      { kind: 'brilliantEmblem', itemId: 'emblem', targetSlotId: 'JACKET', effects: { str: 30 } },
+    ],
+  };
+  const oldEmblem = { kind: 'brilliantEmblem', itemId: 'old-emblem' };
+  const current = { avatar: base, recommendations: [candidate, oldEmblem] };
+  const before = source.getAvatarRows(current);
+  assert.deepEqual(before.map((row) => row.itemId), ['box', 'old-emblem']);
+  const active = buildRareAvatarSetTarget(base, candidate);
+  const applied = source.getAvatarRows(current, {}, {}, active);
+  assert.deepEqual(applied.map((row) => row.itemId), ['platinum', 'emblem']);
+  assert.ok(Math.abs(applied[0].skillDamageMultiplier - 1.22 / 1.20) < 1e-12);
+  const restored = restoreRareAvatarSetTarget(base, active, candidate);
+  assert.deepEqual(source.getAvatarRows(current, {}, {}, restored).map((row) => row.itemId), ['box', 'old-emblem']);
+}
+
 const tests = [
+  testRareAvatarSetFollowupRecommendationsUseActiveSlots,
+  testRareAvatarSetStatDeltaAndRestoration,
   testFactoryDependencyAndPublicPrivateContract,
   testGetAvatarRowsFullPayloadAndReferenceSemantics,
   testNormalizeAvatarSimulatorStateCloneAndRecognition,

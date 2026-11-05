@@ -1,3 +1,5 @@
+import { buildRareAvatarSetTarget } from './enchantRareAvatarSet.js';
+
 export function createEnchantAvatarRecommendationSource(deps) {
   const {
     avatarPlatinumSlotLabelByKey: AVATAR_PLATINUM_SLOT_LABEL_BY_KEY,
@@ -25,7 +27,7 @@ export function createEnchantAvatarRecommendationSource(deps) {
     return Object.values(changesBySlot || {}).reduce((multiplier, changes) => {
       const value = Number(changes?.skillDamageMultiplier || 1);
       return multiplier * (Number.isFinite(value) && value > 0 ? value : 1);
-    }, 1);
+    }, Number(simulator.simulatedAvatar?.bodySkillDamageMultiplier || 1));
   }
 
   function resolveDealerAvatarSkillCoefficient(recognizedLevel) {
@@ -71,6 +73,8 @@ export function createEnchantAvatarRecommendationSource(deps) {
     const currentLevel = getDealerAvatarRecognizedLevel(
       {
         ...simulatedAvatar,
+        recognizedTopOptionLevelContribution: simulator.baseAvatar?.recognizedTopOptionLevelContribution
+          ?? simulatedAvatar.recognizedTopOptionLevelContribution,
         basePlatinumSlots: simulator.baseAvatar?.slots || [],
       },
       simulator.simulatedTitle || {},
@@ -122,18 +126,51 @@ export function createEnchantAvatarRecommendationSource(deps) {
     return finalDamage > 0 ? 1 + finalDamage / 100 : 1;
   }
 
-  function getAvatarRows(currentAvatar, currentTitle = {}, damageBaseline = {}) {
+  function getAvatarRows(currentAvatar, currentTitle = {}, damageBaseline = {}, activeAvatar = null) {
     const currentAvatarState = normalizeAvatarSimulatorState(currentAvatar?.avatar || {});
-    return (currentAvatar?.recommendations || []).map((candidate) => {
+    const recommendations = currentAvatar?.recommendations || [];
+    const rareSetCandidate = recommendations.find((candidate) => candidate.kind === 'rareAvatarSet');
+    const hasRareSet = Boolean(activeAvatar?.rareAvatarSetSlotIds?.length);
+    const followups = hasRareSet ? rareSetCandidate?.followupRecommendations : null;
+    const candidates = Array.isArray(followups)
+      ? [
+        ...recommendations.filter((candidate) => !['platinumEmblem', 'brilliantEmblem'].includes(candidate.kind)),
+        ...followups,
+      ]
+      : recommendations;
+    return candidates.filter((candidate) => (
+      candidate.kind !== 'rareAvatarSet' || (activeAvatar || currentAvatarState).needsRareAvatarSet !== false
+    )).map((candidate) => {
       const fixedRecognitionMultiplier = candidate.dealerPlatinumMetricPolicy === 'recognizedCoefficient'
         ? getDealerAvatarPlatinumRecognizedCoefficientMultiplier({
-          simulatedAvatar: currentAvatarState,
+          simulatedAvatar: hasRareSet ? activeAvatar : currentAvatarState,
           simulatedTitle: currentTitle,
           baseDamageBaseline: damageBaseline,
         }, candidate)
         : 0;
-      const skillDamageMultiplier = fixedRecognitionMultiplier
+      let skillDamageMultiplier = fixedRecognitionMultiplier
         || Number(candidate.skillDamageMultiplier || 0);
+      let effects = candidate.effects || {};
+      if (candidate.kind === 'brilliantEmblem' && activeAvatar?.rareAvatarSetSlotIds?.includes(candidate.targetSlotId)) {
+        const targetEffects = (candidate.socketChanges || []).reduce((total, change) => addEffects(total, change.targetEmblem?.effects || {}), {});
+        const statKey = { 힘: 'str', 지능: 'int', 체력: 'vit', 정신력: 'spr' }[currentAvatar?.avatar?.primaryStatName] || getDealerPrimaryStatKey(damageBaseline);
+        effects = candidate.bufferStatScope
+          ? { ...effects, bufferStat: Number(targetEffects[statKey] || 0) + Number(targetEffects.allStat || 0) }
+          : targetEffects;
+      }
+      if (candidate.kind === 'rareAvatarSet') {
+        const current = activeAvatar || currentAvatarState;
+        const target = buildRareAvatarSetTarget(current, candidate);
+        effects = subtractEffects(
+          addEffects(target.bodyEffects || {}, getAvatarRegularEmblemEffectsTotal(target)),
+          addEffects(current.bodyEffects || {}, getAvatarRegularEmblemEffectsTotal(current)),
+        );
+        if (candidate.dealerAvatarSetMetricPolicy === 'recognizedCoefficient') {
+          const jobName = damageBaseline.jobName || '';
+          skillDamageMultiplier = resolveDealerAvatarSkillCoefficient(getDealerAvatarRecognizedLevel(target, currentTitle, jobName))
+            / resolveDealerAvatarSkillCoefficient(getDealerAvatarRecognizedLevel(current, currentTitle, jobName));
+        }
+      }
       return {
         sourceType: 'avatar',
         kind: candidate.kind || '',
@@ -146,7 +183,7 @@ export function createEnchantAvatarRecommendationSource(deps) {
         iconUrl: candidate.iconUrl || (candidate.itemId ? `https://img-api.neople.co.kr/df/items/${encodeURIComponent(candidate.itemId)}` : ''),
         effects: fixedRecognitionMultiplier
           ? { ...(candidate.effects || {}), skillDamageMultiplier: fixedRecognitionMultiplier }
-          : candidate.effects || {},
+          : effects,
         skillDamageMultiplier,
         baseRelativeSkillDamageMultiplier: skillDamageMultiplier,
         itemExplain: candidate.itemExplain || '',
@@ -156,6 +193,15 @@ export function createEnchantAvatarRecommendationSource(deps) {
         needCount: candidate.needCount || 0,
         unitPrice: candidate.unitPrice,
         targetSlotId: candidate.targetSlotId || '',
+        ...(candidate.kind === 'rareAvatarSet' ? {
+          targetAvatarSlots: candidate.targetAvatarSlots,
+          targetAvatarBodyEffects: candidate.targetAvatarBodyEffects,
+          targetTopOptionLevel: candidate.targetTopOptionLevel,
+          addedRareTopBottomCount: candidate.addedRareTopBottomCount,
+          bufferSimulatorChanges: candidate.bufferSimulatorChanges,
+          bufferIndependentAvatarSlots: candidate.bufferIndependentAvatarSlots,
+          removedEmblemStatsBySocket: candidate.removedEmblemStatsBySocket,
+        } : {}),
         targetPlatinumEmblem: candidate.targetPlatinumEmblem || null,
         targetBuffSlot: candidate.targetBuffSlot || '',
         targetBuffChanges: candidate.targetBuffChanges || null,

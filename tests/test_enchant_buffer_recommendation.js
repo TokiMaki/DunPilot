@@ -647,7 +647,45 @@ function testOathBodyUpgradeIsEvaluatedForBuffer() {
   assert.ok(result.incrementalBuffScore > 0);
 }
 
+function testRareAvatarSetUsesCurrentAndSwitchingStatsSeparately() {
+  const { calculateBufferScore, getBufferRecommendationRows } = createRecommendation();
+  const baseline = {
+    isBuffer: true, bufferKey: 'muse', statName: '정신력',
+    stat: 7000, activeSelfStat: 700, buffPower: 270000, buffAmplification: 5,
+    buffSkillLevel: 26, awakeningSkillLevel: 35, auraStat: 644,
+    currentSelfStatSkills: {},
+  };
+  const changes = { currentStatDelta: 35, switchingStatDelta: 60 };
+  const [result] = getBufferRecommendationRows([{
+    sourceType: 'avatar', kind: 'rareAvatarSet', slot: '아바타', itemId: 'box',
+    effects: { spr: 35 }, auction: { minUnitPrice: 40000000 },
+    bufferSimulatorChanges: changes,
+  }], [], null, null, null, baseline);
+  assert.ok(result);
+  assertClose(result.incrementalBuffScore, calculateBufferScore(baseline, changes) - calculateBufferScore(baseline));
+}
+
+function testTopTierMaterialAndAuctionAlternativesRemainSeparate() {
+  const { getBufferRecommendationRows } = createRecommendation();
+  for (const tier of ['종결', '준종결', '가성비']) {
+    const normal = {
+      sourceType: 'enchant', role: 'buffer', slot: '팔찌', tier, itemId: 'auction',
+      effects: { allStat: 120 }, auction: { minUnitPrice: 35000000 },
+    };
+    const material = { ...normal, itemId: 'material', acquisition: { label: '재료 구매' } };
+    const cheaper = { ...normal, itemId: 'cheaper-auction', auction: { minUnitPrice: 34000000 } };
+    const result = getBufferRecommendationRows(
+      [normal, material, cheaper], [{ slot: '팔찌', effects: {} }], null, null, null,
+      { isBuffer: true, bufferKey: 'femaleCrusader', statName: '지능', stat: 12000, buffPower: 18000, buffSkillLevel: 40, awakeningSkillLevel: 40 },
+    );
+    assert.deepEqual(result.map((row) => row.itemId).sort(),
+      tier === '종결' ? ['cheaper-auction', 'material'] : ['material']);
+  }
+}
+
 const tests = [
+  testTopTierMaterialAndAuctionAlternativesRemainSeparate,
+  testRareAvatarSetUsesCurrentAndSwitchingStatsSeparately,
   testFactoryContract,
   testCalculateBufferScoreFixturesAndEdges,
   testComparatorPolicy,

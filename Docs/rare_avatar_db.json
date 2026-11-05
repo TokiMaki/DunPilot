@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "sources": [
+    "https://df.nexon.com/guide?no=1280",
+    "https://df.nexon.com/community/news/magazine/120595"
+  ],
+  "setItemId": "be471bcc556f0c5f8b16c05f6eab1100",
+  "slots": [
+    { "slotId": "HEADGEAR", "slotName": "모자 아바타", "itemName": "레어 모자 클론 아바타", "options": { "지능": 55, "정신력": 55 }, "defaultOption": "정신력 55 증가" },
+    { "slotId": "HAIR", "slotName": "머리 아바타", "itemName": "레어 머리 클론 아바타", "options": { "지능": 55, "정신력": 55 }, "defaultOption": "정신력 55 증가" },
+    { "slotId": "FACE", "slotName": "얼굴 아바타", "itemName": "레어 얼굴 클론 아바타", "options": {}, "defaultOption": "공격 속도 6.0% 증가" },
+    { "slotId": "BREAST", "slotName": "목가슴 아바타", "itemName": "레어 목가슴 클론 아바타", "options": {}, "defaultOption": "공격 속도 6.0% 증가" },
+    { "slotId": "JACKET", "slotName": "상의 아바타", "itemName": "레어 상의 클론 아바타", "options": {}, "defaultOption": "" },
+    { "slotId": "PANTS", "slotName": "하의 아바타", "itemName": "레어 하의 클론 아바타", "options": {}, "defaultOption": "HP MAX 400 증가" },
+    { "slotId": "WAIST", "slotName": "허리 아바타", "itemName": "레어 허리 클론 아바타", "options": {}, "defaultOption": "회피율 5.5% 증가" },
+    { "slotId": "SHOES", "slotName": "신발 아바타", "itemName": "레어 신발 클론 아바타", "options": { "힘": 55, "체력": 55 }, "defaultOption": "체력 55 증가" }
+  ]
+}

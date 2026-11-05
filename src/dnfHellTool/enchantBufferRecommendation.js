@@ -9,6 +9,8 @@ import {
   getRadiantEyeConditionalEffectText,
 } from './enchantRadiantEyeSynergy.js';
 
+import { getRareAvatarSetInitialBufferChanges } from './enchantRareAvatarSet.js';
+
 export function createEnchantBufferRecommendation(deps) {
   const {
     OATH_DECISION_VARIANT_SOURCE_TYPES,
@@ -267,7 +269,7 @@ export function createEnchantBufferRecommendation(deps) {
         if (!row) return;
       }
       if (['creature', 'title'].includes(row.sourceType) && row.tier === '플래티넘') return;
-      if (row.sourceType === 'avatar' && !['brilliantEmblem', 'platinumEmblem', 'switchingPlatinumEmblem', 'switchingAvatar'].includes(row.kind)) return;
+      if (row.sourceType === 'avatar' && !['rareAvatarSet', 'brilliantEmblem', 'platinumEmblem', 'switchingPlatinumEmblem', 'switchingAvatar'].includes(row.kind)) return;
       row = row.sourceType === 'upgrade'
         ? {
           ...row,
@@ -425,6 +427,7 @@ export function createEnchantBufferRecommendation(deps) {
           + Number(itemSkillChanges.buffSkillLevelDelta || 0),
         awakeningSkillLevelDelta: Number(avatarSkillLevelChanges.awakeningSkillLevelDelta || 0)
           + Number(itemSkillChanges.awakeningSkillLevelDelta || 0),
+        ...getRareAvatarSetInitialBufferChanges(row),
       };
       const oathAcquisitionEvaluation = OATH_DECISION_VARIANT_SOURCE_TYPES.has(row.sourceType)
         ? getBufferOathAcquisitionEvaluation(row, simulator)
@@ -460,6 +463,8 @@ export function createEnchantBufferRecommendation(deps) {
           ? getBufferSwitchingAvatarBaseRelativeChanges(row)
         : row.sourceType === 'avatar' && row.kind === 'platinumEmblem'
           ? getBufferAvatarPlatinumBaseRelativeChanges(row, baseline)
+        : row.sourceType === 'avatar' && row.kind === 'rareAvatarSet'
+          ? row.bufferSimulatorChanges || null
         : row.sourceType === 'avatar' && row.kind === 'brilliantEmblem'
           ? (bufferAvatarEmblemChangesBySocket || bufferSwitchingAvatarEmblemChangesBySocket)
             ? mergeBufferChangeMap(
@@ -537,6 +542,11 @@ export function createEnchantBufferRecommendation(deps) {
                 ? bufferAvatarEmblemChangesBySocket || bufferSwitchingAvatarEmblemChangesBySocket
                 : row.sourceType === 'avatar' && row.kind === 'platinumEmblem'
                   ? { [row.targetSlotId]: bufferBaseRelativeChanges }
+                : row.sourceType === 'avatar' && row.kind === 'rareAvatarSet'
+                  ? {
+                    ...getBufferAvatarEmblemNetChanges(getBufferRecommendationScopeSimulator(simulator, row, true), {}, {}, {}),
+                    rareAvatarSet: bufferBaseRelativeChanges,
+                  }
                   : {},
               getBufferRecommendationScopeSimulator(simulator, row, true),
             ),
@@ -593,6 +603,7 @@ export function createEnchantBufferRecommendation(deps) {
           ...(simulator.switchingAvatarEmblemOverlaysBySocket || {}),
         };
         const referenceAvatarPlatinumChangesBySlot = {
+          ...(simulator.avatarBodyChangesBySource || {}),
           ...(simulator.avatarPlatinumChangesBySlot || {}),
         };
         if (row.sourceType === 'enchant') delete referenceChangesBySlot[row.slot];
@@ -651,6 +662,7 @@ export function createEnchantBufferRecommendation(deps) {
         if (row.sourceType === 'avatar' && row.kind === 'platinumEmblem') {
           delete referenceAvatarPlatinumChangesBySlot[row.targetSlotId];
         }
+        if (row.sourceType === 'avatar' && row.kind === 'rareAvatarSet') delete referenceAvatarPlatinumChangesBySlot.rareAvatarSet;
         const candidateChangesBySlot = row.sourceType === 'enchant'
           ? { ...referenceChangesBySlot, [row.slot]: bufferBaseRelativeChanges }
           : referenceChangesBySlot;
@@ -728,10 +740,10 @@ export function createEnchantBufferRecommendation(deps) {
           }
           : referenceSwitchingAvatarEmblemOverlaysBySocket;
         const candidateAvatarPlatinumChangesBySlot = row.sourceType === 'avatar'
-          && row.kind === 'platinumEmblem'
+          && ['platinumEmblem', 'rareAvatarSet'].includes(row.kind)
           ? {
             ...referenceAvatarPlatinumChangesBySlot,
-            [row.targetSlotId]: bufferBaseRelativeChanges,
+            [row.kind === 'rareAvatarSet' ? 'rareAvatarSet' : row.targetSlotId]: bufferBaseRelativeChanges,
           }
           : referenceAvatarPlatinumChangesBySlot;
         const referenceScopeSimulator = getBufferRecommendationScopeSimulator(simulator, row, false);
@@ -757,7 +769,7 @@ export function createEnchantBufferRecommendation(deps) {
               referenceSwitchingPlatinumChangesBySlot,
               {
                 ...getBufferAvatarEmblemNetChanges(
-                  simulator,
+                  referenceScopeSimulator,
                   referenceAvatarEmblemChangesBySocket,
                   referenceSwitchingAvatarEmblemOverlaysBySocket,
                   referenceSwitchingAvatarChangesBySlot,
@@ -787,7 +799,7 @@ export function createEnchantBufferRecommendation(deps) {
               candidateSwitchingPlatinumChangesBySlot,
               {
                 ...getBufferAvatarEmblemNetChanges(
-                  simulator,
+                  candidateScopeSimulator,
                   candidateAvatarEmblemChangesBySocket,
                   candidateSwitchingAvatarEmblemOverlaysBySocket,
                   candidateSwitchingAvatarChangesBySlot,
@@ -818,6 +830,7 @@ export function createEnchantBufferRecommendation(deps) {
           getRoundedMetricKey(baseIncrementalBuffScore),
           getStableObjectSignature(skillDelta),
           getStableObjectSignature(itemSkillChanges),
+          row.tier === '종결' && isMaterialAcquisition(row) ? 'material' : '',
         ].join(':')
         : ['upgrade', 'equipmentTune', 'oathTune', 'oathUpgrade'].includes(row.sourceType)
         ? `${row.sourceType}:${row.slot}:${row.upgradeMode}:${row.targetLevel}`

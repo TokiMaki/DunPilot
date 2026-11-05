@@ -18,6 +18,7 @@ from .api_fanout_trace import finish_api_fanout_trace, start_api_fanout_trace
 from .effects import get_creature_artifact_status_summary, get_title_enchant_status_summary, normalize_enchant_status, order_effects, parse_percent_or_number
 from .equipment_body import get_equipment_detail_base_element_bonus
 from .avatar_skill_optimizer import (
+    evaluate_avatar_combo,
     flatten_skill_rows,
     get_avatar_candidate_combos,
     get_avatar_skill_effect_config,
@@ -46,6 +47,7 @@ from .candidates.avatar_emblem import (
     get_avatar_emblem_item_name,
     get_emblem_stat_value,
 )
+from .candidates.rare_avatar import build_rare_avatar_set_candidate
 from .candidates.black_fang import (
     build_black_fang_recommendations_debug,
     build_equipped_black_fang_cost_rows,
@@ -5941,10 +5943,12 @@ def load_character_avatar(
     server_id: str,
     character_id: str,
     buffer_baseline: dict | None = None,
+    *,
+    source_payload: dict | None = None,
 ) -> dict:
     steps = []
     timing_details = {}
-    payload = get_character_cached_payload(server_id, character_id, "avatar", "equip/avatar")
+    payload = source_payload if source_payload is not None else get_character_cached_payload(server_id, character_id, "avatar", "equip/avatar")
     avatar_rows = payload.get("avatar") or []
     jacket = get_avatar_slot(avatar_rows, "JACKET")
     pants = get_avatar_slot(avatar_rows, "PANTS")
@@ -6804,6 +6808,7 @@ def load_character_avatar(
             "itemName": clean_item_display_name(row.get("itemName")),
             "itemRarity": clean_text(row.get("itemRarity")),
             "iconUrl": get_item_icon_url(item_id) if item_id else "",
+            "optionAbility": clean_text(row.get("optionAbility")),
             "emblems": emblems[:2],
             "platinumEmblems": platinum_emblems[:2],
             "recognizedPlatinumLevelContribution": recognized_platinum_level_by_slot.get(
@@ -6811,6 +6816,60 @@ def load_character_avatar(
                 0,
             ),
         })
+    rare_avatar_set = None
+    if needs_rare_avatar_set and source_payload is None:
+        try:
+            rare_avatar_set = build_rare_avatar_set_candidate(
+                payload, primary_stat_name, top_option, buffer_baseline, switching_rows,
+                emblem_stat=lambda row, stat: get_avatar_emblem_stat_total([row], stat),
+                skill_bonuses=get_setup_skill_bonuses,
+                skill_contributions=get_buffer_named_skill_contributions,
+            )
+            if rare_avatar_set:
+                candidate = rare_avatar_set["recommendation"]
+                candidate["targetTopOptionLevel"] = (
+                    recognized_top_option_level if clean_text(jacket.get("optionAbility"))
+                    else int(normalize_skill_key(top_option) in recognized_avatar_skill_keys)
+                )
+                if not buffer_baseline:
+                    current_skills = avatar_combo_analysis.get("currentAvatarSkills") or {}
+                    current_combo = {
+                        **current_skills,
+                        "platinumSkills": current_skills.get("platinumSlotSkills") or [],
+                    }
+                    target_combo = {**current_combo, "topSkill": current_skills.get("topSkill") or top_option}
+                    skill_infos = avatar_combo_analysis.get("skillInfos") or {}
+                    current_result = evaluate_avatar_combo(
+                        current_combo, current_skills, skill_infos, include_price=False,
+                    )
+                    target_result = evaluate_avatar_combo(
+                        target_combo, current_skills, skill_infos, include_price=False,
+                    )
+                    if current_result.get("calculable") and target_result.get("calculable"):
+                        candidate["skillDamageMultiplier"] = target_result["multiplier"] / current_result["multiplier"]
+                    else:
+                        candidate["dealerAvatarSetMetricPolicy"] = "recognizedCoefficient"
+                target_by_slot = {
+                    row["slotId"]: row for row in candidate["targetAvatarSlots"]
+                }
+                target_rows = [target_by_slot.get(row.get("slotId"), row) for row in avatar_rows]
+                current_slot_ids = {row.get("slotId") for row in avatar_rows}
+                target_rows.extend(
+                    row for slot_id, row in target_by_slot.items()
+                    if slot_id not in current_slot_ids
+                )
+                target_avatar = load_character_avatar(
+                    server_id, character_id, buffer_baseline,
+                    source_payload={**payload, "avatar": target_rows},
+                )
+                candidate["followupRecommendations"] = [
+                    row for row in target_avatar.get("recommendations") or []
+                    if row.get("kind") in {"platinumEmblem", "brilliantEmblem"}
+                ]
+                recommendations.append(candidate)
+        except Exception as error:
+            write_ops_log("rare_avatar_set_unavailable", error=str(error))
+            rare_avatar_set = None
     avatar_payload = {
         "dbMatched": bool(entry),
         "primaryStatName": primary_stat_name,
@@ -6835,7 +6894,8 @@ def load_character_avatar(
         "missingOrWrongPlatinumSlots": missing_or_wrong_slots,
         "needsRareAvatarSet": needs_rare_avatar_set,
         "missingBaseRareAvatarSlots": missing_base_rare_slots,
-        "rareAvatarSetPurchasable": False,
+        "rareAvatarSetPurchasable": bool(rare_avatar_set),
+        **({"bodyEffects": rare_avatar_set["currentBodyEffects"]} if rare_avatar_set else {}),
         "needsReview": bool(option_db.get("needsReview")),
     }
     return build_character_avatar_payload(

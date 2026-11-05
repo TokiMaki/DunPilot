@@ -6,6 +6,7 @@ import {
   getRadiantEyeDealerMultiplier,
   getRadiantEyeEquipmentScoreMultiplier,
 } from './enchantRadiantEyeSynergy.js';
+import { getAvatarBodyEffectsTotal } from './enchantRareAvatarSet.js';
 
 export function createEnchantDealerSimulatorCalculation(deps) {
   const {
@@ -38,6 +39,13 @@ export function createEnchantDealerSimulatorCalculation(deps) {
     getAvatarPlatinumDamageMultiplier,
     getBuffEnhancementMetricMultiplier,
   } = deps;
+
+  function getAvatarEffectsTotal(avatar, mode, baseline = {}) {
+    return addEffects(
+      getAvatarRegularEmblemEffectsTotal(avatar, mode, baseline),
+      getAvatarBodyEffectsTotal(avatar, mode, baseline.statName === '지능' ? 'int' : 'str'),
+    );
+  }
 
   function getEnchantEffectsTotal(enchants = []) {
     return (enchants || []).reduce((total, enchant) => addEffects(total, enchant?.effects || {}), {});
@@ -139,7 +147,7 @@ export function createEnchantDealerSimulatorCalculation(deps) {
             addEffects(getEnchantEffectsTotal(simulatedEnchants), simulatedAura?.effects || {}),
             addEffects(simulatedCreature?.effects || {}, simulatedArtifactEffects),
           ),
-          getAvatarRegularEmblemEffectsTotal(simulatedAvatar, avatarEmblemMode, base),
+          getAvatarEffectsTotal(simulatedAvatar, avatarEmblemMode, base),
         ),
         addEffects(
           getTitleEffectsWithoutEnchantElement(simulatedTitle),
@@ -161,7 +169,7 @@ export function createEnchantDealerSimulatorCalculation(deps) {
             addEffects(getEnchantEffectsTotal(baseEnchants), baseAura?.effects || {}),
             addEffects(baseCreature?.effects || {}, baseArtifactEffects),
           ),
-          getAvatarRegularEmblemEffectsTotal(baseAvatar, avatarEmblemMode, base),
+          getAvatarEffectsTotal(baseAvatar, avatarEmblemMode, base),
         ),
         addEffects(
           getTitleEffectsWithoutEnchantElement(baseTitle),
@@ -231,7 +239,7 @@ export function createEnchantDealerSimulatorCalculation(deps) {
             addEffects(getEnchantEffectsTotal(simulator.simulatedEnchants), simulator.simulatedAura?.effects || {}),
             addEffects(simulator.simulatedCreature?.effects || {}, simulatedArtifactEffects),
           ),
-          getAvatarRegularEmblemEffectsTotal(simulator.simulatedAvatar, avatarEmblemMode, metricBaseBaseline),
+          getAvatarEffectsTotal(simulator.simulatedAvatar, avatarEmblemMode, metricBaseBaseline),
         ),
         addEffects(
           addEffects(
@@ -254,7 +262,7 @@ export function createEnchantDealerSimulatorCalculation(deps) {
             addEffects(getEnchantEffectsTotal(simulator.baseEnchants), simulator.baseAura?.effects || {}),
             addEffects(simulator.baseCreature?.effects || {}, baseArtifactEffects),
           ),
-          getAvatarRegularEmblemEffectsTotal(simulator.baseAvatar, avatarEmblemMode, metricBaseBaseline),
+          getAvatarEffectsTotal(simulator.baseAvatar, avatarEmblemMode, metricBaseBaseline),
         ),
         addEffects(
           addEffects(

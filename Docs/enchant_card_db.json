@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-08-06",
+  "updatedAt": "2026-11-05",
   "source": {
     "type": "arca_article",
     "url": "https://arca.live/b/dunfa/169495645",
@@ -773,6 +773,34 @@
   ],
   "materialEnchantItems": [
     {
+      "searchName": "죽음을 딛고 선 자 보주",
+      "tier": "종결",
+      "slotName": "목걸이",
+      "itemId": "a7341f4c4d04cf232c9692eeb13f0955",
+      "acquisition": {
+        "type": "material",
+        "label": "각인된 악몽 재료 구매",
+        "materialSearchName": "흩어진 악몽의 조각",
+        "materialLabel": "조각",
+        "materialIconUrl": "/asset/enchant/scatteredNightmareFragment.png",
+        "amount": 400
+      }
+    },
+    {
+      "searchName": "공포의 기사 아스타로스 보주",
+      "tier": "종결",
+      "slotName": "팔찌",
+      "itemId": "8d544b93ec63c66eefa9d6e77b3f0a3b",
+      "acquisition": {
+        "type": "material",
+        "label": "각인된 악몽 재료 구매",
+        "materialSearchName": "흩어진 악몽의 조각",
+        "materialLabel": "조각",
+        "materialIconUrl": "/asset/enchant/scatteredNightmareFragment.png",
+        "amount": 400
+      }
+    },
+    {
       "searchName": "딜러 무기 보주(화속성 강화 +15)",
       "slotName": "무기",
       "displayName": "딜러 무기 보주(각속성 강화 +15)",
@@ -1009,6 +1037,34 @@
     }
   ],
   "bufferMaterialEnchantItems": [
+    {
+      "searchName": "악몽 속의 더러운 피를 흘리는 자 보주",
+      "tier": "종결",
+      "slotName": "목걸이",
+      "itemId": "2211fb96b21c77bbdaacb17e7276f4ec",
+      "acquisition": {
+        "type": "material",
+        "label": "각인된 악몽 재료 구매",
+        "materialSearchName": "흩어진 악몽의 조각",
+        "materialLabel": "조각",
+        "materialIconUrl": "/asset/enchant/scatteredNightmareFragment.png",
+        "amount": 400
+      }
+    },
+    {
+      "searchName": "악몽 속의 순혈자 티모르 보주",
+      "tier": "종결",
+      "slotName": "팔찌",
+      "itemId": "d2798d86f1befa2ef3aa6b5b2b2f0ea6",
+      "acquisition": {
+        "type": "material",
+        "label": "각인된 악몽 재료 구매",
+        "materialSearchName": "흩어진 악몽의 조각",
+        "materialLabel": "조각",
+        "materialIconUrl": "/asset/enchant/scatteredNightmareFragment.png",
+        "amount": 400
+      }
+    },
     {
       "searchName": "버퍼 무기 보주(힘, 지능, 체력, 정신력 +100)",
       "slotName": "무기",

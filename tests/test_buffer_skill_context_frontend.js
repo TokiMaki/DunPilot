@@ -1008,4 +1008,21 @@ assert.deepEqual(calculation.getBufferAvatarNetChanges(deepFreeze(avatarNetSimul
 });
 assert.deepEqual(avatarNetSimulator, avatarNetBefore);
 
+const rareSetSimulator = {
+  avatarSetRecommendation: {
+    targetAvatarSlots: [{ slotId: 'JACKET' }],
+    removedEmblemStatsBySocket: { 'JACKET:0': 17, 'JACKET:1': 25 },
+    bufferIndependentAvatarSlots: ['JACKET'],
+  },
+  avatarBodyChangesBySource: { rareAvatarSet: { currentStatDelta: 35, switchingStatDelta: 60 } },
+  avatarEmblemChangesBySocket: { 'JACKET:0': { currentStatDelta: 8 } },
+};
+assert.deepEqual(calculation.getBufferAvatarNetChanges(rareSetSimulator), {
+  'JACKET:0': { currentStatDelta: 8, switchingStatDelta: 0 },
+  'JACKET:1': { currentStatDelta: -25, switchingStatDelta: 0 },
+  rareAvatarSet: { currentStatDelta: 35, switchingStatDelta: 60 },
+});
+const noOverlayRareSet = { ...rareSetSimulator, avatarEmblemChangesBySocket: {} };
+assert.equal(calculation.getBufferAvatarNetChanges(noOverlayRareSet)['JACKET:0'].currentStatDelta, -17);
+
 console.log('enchant buffer simulator calculation: ok');

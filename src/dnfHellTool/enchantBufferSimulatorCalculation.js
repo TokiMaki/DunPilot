@@ -381,6 +381,9 @@ export function createEnchantBufferSimulatorCalculation(deps) {
   }
 
   function getBufferRecommendationScopeSimulator(simulator = {}, row = {}, useCandidate = false) {
+    if (row.sourceType === 'avatar' && row.kind === 'rareAvatarSet') {
+      return { ...simulator, avatarSetRecommendation: useCandidate ? row : null };
+    }
     const targetSlotId = getBuffSimulatorTargetSlotId(row);
     if (isEquipmentBodyReplacementSource(row)) {
       const equipmentRows = simulator.simulatedEquipmentUpgrades || simulator.baseEquipmentUpgrades || [];
@@ -578,6 +581,28 @@ export function createEnchantBufferSimulatorCalculation(deps) {
         ...changes,
       };
     });
+    const avatarSet = simulator.avatarSetRecommendation;
+    if (avatarSet) {
+      const independent = new Set(avatarSet.bufferIndependentAvatarSlots || []);
+      for (const avatar of getBuffLoadoutRowsForMetric(simulator.simulatedBuffLoadout?.avatar)) {
+        if (['actual', 'simulatedPackage'].includes(avatar.buffAvatarSource)) independent.add(avatar.slotId);
+      }
+      for (const slot of avatarSet.targetAvatarSlots || []) {
+        for (let index = 0; index < 2; index += 1) {
+          const key = `${slot.slotId}:${index}`;
+          const baseValue = Number(avatarSet.removedEmblemStatsBySocket?.[key] || 0);
+          const overlay = avatarChangesBySocket[key];
+          const delta = overlay
+            ? Number(overlay.statDelta || 0) + Number(overlay.currentStatDelta || 0)
+            : -baseValue;
+          mergedChanges[key] = {
+            currentStatDelta: delta,
+            switchingStatDelta: independent.has(slot.slotId) ? 0 : delta,
+            ...(switchingChanges[key] || {}),
+          };
+        }
+      }
+    }
     return mergedChanges;
   }
 
@@ -617,6 +642,7 @@ export function createEnchantBufferSimulatorCalculation(deps) {
     return {
       ...getBufferAvatarEmblemNetChanges(simulator),
       ...(simulator.avatarPlatinumChangesBySlot || {}),
+      ...(simulator.avatarBodyChangesBySource || {}),
     };
   }
 

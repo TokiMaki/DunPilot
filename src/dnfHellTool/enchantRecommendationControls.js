@@ -3,7 +3,7 @@ const ENCHANT_INCLUDE_GROUPS = [
   { title: '마법부여', items: ['가성비', '준종결', '종결'] },
   { title: '오라/칭호/크리쳐', items: ['일반', '플래티넘', '오라', '칭호', '크리쳐', '아티팩트'], splitAfter: '플래티넘', breakBefore: true },
   { title: '버프강화', items: ['칭호', '크리쳐', '짙편린', '아바타'], breakBefore: true },
-  { title: '아바타', items: ['엠블렘', '플래티넘 엠블렘'] },
+  { title: '아바타', items: ['클레압', '엠블렘', '플래티넘 엠블렘'] },
   { title: '강화/증폭', items: ['강화', '증폭'] },
   { title: '장비', items: ['조율', '무기', '흑아', '잠식', '축성'] },
   { title: '유일', items: ['제작', '정밀'] },

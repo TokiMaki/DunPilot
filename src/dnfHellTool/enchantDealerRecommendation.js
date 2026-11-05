@@ -831,6 +831,8 @@ export function createEnchantDealerRecommendation(deps) {
           getEffectSignature(getRoleRelevantEffects(row.effects || {}, false)),
           getEffectSignature(getRoleRelevantEffects(damageEffects || {}, false)),
           getRoundedMetricKey(incrementalDamagePercent),
+          // Limited material purchases must not hide the auction alternative for top-tier enchants.
+          row.tier === '종결' && isMaterialAcquisition(row) ? 'material' : '',
         ].join(':')
         : row.sourceType === 'creatureArtifact'
         ? `${row.sourceType}:${row.slot}:${row.tier}`
