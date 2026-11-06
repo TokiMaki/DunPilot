@@ -1,4 +1,5 @@
 import ast
+import json
 import re
 import unittest
 from pathlib import Path
@@ -83,6 +84,21 @@ TARGET_AVATAR = {
 class SwitchingAvatarContributionTest(unittest.TestCase):
     def setUp(self):
         self.ns = load_target_namespace()
+
+    def test_avenger_patch_removes_devil_striker_switching_contribution(self):
+        path = SOURCE_PATH.parents[1] / "Docs" / "dealer_switching_buff_db.json"
+        db = json.loads(path.read_text(encoding="utf-8"))
+        entry = next(row for row in db["jobs"] if row["jobName"] == "어벤저")
+        target_skills = [entry["buffSkillName"], *entry.get("equivalentSwitchingPlatinumSkills", [])]
+        contribution = self.ns["get_switching_avatar_skill_level_contribution"]
+        for skill_name, expected in [("데빌 스트라이커", 0), ("추락하는 영혼", 1)]:
+            row = {
+                "slotId": "PANTS", "itemRarity": "레어",
+                "emblems": [{"itemName": f"플래티넘 엠블렘[{skill_name}]", "slotColor": "플래티넘"}],
+            }
+            self.assertEqual(contribution([row], target_skills, "프리스트(남)", {}), expected)
+        self.assertEqual(entry["damageIncreasePerLevelCoefficients"][0]["value"], 2)
+        self.assertEqual(entry["maxLevelDamageCoefficients"][0]["value"], 50)
 
     def test_makimuse_rental_top_and_normal_rare_candidate_are_both_plus_two(self):
         parts = self.ns["get_switching_avatar_skill_level_contribution_parts"]

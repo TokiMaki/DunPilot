@@ -61,6 +61,91 @@ def build_context(groups, context_key=CONTEXT_KEY, switching_levels=None, maximu
     )[context_key]
 
 
+class SwitchingPatchRegressionTest(unittest.TestCase):
+    def test_all_buffer_patch_passives_use_self_stat_only_and_new_passives_are_included(self):
+        for buff, stat, old_aura, new_passive, excluded_active in [
+            ("영광의 축복", "체력", "신념의 오라", "성령의 세례", "보호의 징표"),
+            ("용맹의 축복", "지능", "신실한 열정", "성령의 은혜", "대천사의 축복"),
+            ("금단의 저주", "지능", "소악마", "간계", None),
+            ("러블리 템포", "정신력", "유명세", "팬 레터", "오늘의 주인공"),
+            ("squad::무기강화();", "정신력", "apius::대응체계();", "apius::분석보조();", "squad::장갑강화();"),
+        ]:
+            relevant = service.BUFFER_SWITCHING_SELF_STAT_SKILLS[buff]
+            score = service.BUFFER_SCORE_SKILLS[buff]
+            self.assertFalse(score.get("activeSelfStat"))
+            self.assertFalse(score.get("auraStat"))
+            self.assertFalse(score.get("auraAttack"))
+            if excluded_active:
+                self.assertNotIn(excluded_active, relevant)
+            for skill in [old_aura, new_passive]:
+                with self.subTest(buff=buff, skill=skill):
+                    self.assertIn(skill, relevant)
+                    test_baseline = baseline()
+                    test_baseline["statName"] = stat
+                    info = test_baseline["currentSelfStatSkills"].pop("테스트 스킬")
+                    test_baseline["currentSelfStatSkills"][skill] = info
+                    detail = {"levelInfo": {
+                        "optionDesc": f"{stat} 증가 : {{value1}}",
+                        "rows": [{"level": level, "optionValue": {"value1": level * 10}} for level in range(8, 12)],
+                    }}
+                    contexts = service.build_buffer_skill_contexts_from_groups(
+                        test_baseline,
+                        {"title": {"scope": "switching", "baseContributions": contribution(1), "candidateContributions": [[], contribution(2)]}},
+                        {CONTEXT_KEY: detail}, {CONTEXT_KEY: 10},
+                    )
+                    values = contexts[SWITCHING_CONTEXT_KEY]["netChangesByLevel"]
+                    self.assertEqual(values["9"]["selfStatSkillDelta"], -10)
+                    self.assertEqual(values["11"]["selfStatSkillDelta"], 10)
+                    self.assertEqual(values["11"]["auraStatDelta"], 0)
+                    self.assertEqual(values["11"]["auraAttackDelta"], 0)
+
+    def test_dealer_switching_job_matching_ignores_spacing(self):
+        for class_name, job_name, buff_name in [
+            ("마법사(남)", "스위프트 마스터", "윈드니스"),
+            ("마법사(남)", "스위프트마스터", "윈드니스"),
+        ]:
+            with self.subTest(job=job_name):
+                entry = service.find_dealer_switching_buff_entry({
+                    "jobName": class_name, "jobGrowName": f"眞 {job_name}",
+                })
+                self.assertEqual(entry.get("buffSkillName"), buff_name)
+
+    def test_paramedic_response_system_is_passive_spirit_without_party_aura(self):
+        skill_name = "apius::대응체계();"
+        buff_name = "squad::무기강화();"
+        score_skills = service.BUFFER_SCORE_SKILLS[buff_name]
+        self.assertNotIn(skill_name, score_skills.get("activeSelfStat", set()))
+        self.assertIn("apius::분석보조();", service.BUFFER_SWITCHING_SELF_STAT_SKILLS[buff_name])
+        test_baseline = {
+            "jobId": "job-1", "statName": "정신력",
+            "currentSelfStatSkills": {
+                skill_name: {
+                    "contextKey": CONTEXT_KEY, "jobId": "job-1", "skillId": "skill-1",
+                    "level": 28,
+                    "affectsSelfStat": skill_name in service.BUFFER_SWITCHING_SELF_STAT_SKILLS[buff_name],
+                    "affectsAuraStat": skill_name in score_skills.get("auraStat", set()),
+                    "affectsAuraAttack": False,
+                },
+            },
+        }
+        detail = {"levelInfo": {
+            "optionDesc": "정신력 증가 : {value4}",
+            "rows": [
+                {"level": 26, "optionValue": {"value4": 577}},
+                {"level": 27, "optionValue": {"value4": 599}},
+                {"level": 28, "optionValue": {"value4": 622}},
+            ],
+        }}
+        contexts = service.build_buffer_skill_contexts_from_groups(
+            test_baseline,
+            {"title": {"scope": "switching", "baseContributions": contribution(1), "candidateContributions": [[]]}},
+            {CONTEXT_KEY: detail}, {CONTEXT_KEY: 27},
+        )
+        change = contexts[SWITCHING_CONTEXT_KEY]["netChangesByLevel"]["26"]
+        self.assertEqual(change["selfStatSkillDelta"], -22)
+        self.assertEqual(change["auraStatDelta"], 0)
+
+
 class BufferBuffSkillLevelCapTest(unittest.TestCase):
     def test_pc_room_level_is_trimmed_only_at_exactly_one_above_cap(self):
         normalize = service.normalize_buffer_buff_skill_level

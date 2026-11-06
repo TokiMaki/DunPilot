@@ -83,11 +83,19 @@ export function createEnchantBufferRecommendation(deps) {
     const currentSkills = current?.reinforceSkill || [];
     const hasSkillValue = (info, fields) => fields.some((field) => Number(info?.[field] || 0) !== 0);
     return Object.entries(baseline.currentSelfStatSkills || {}).reduce((changes, [skillName, info]) => {
+      if (!changes) return null;
       const levelDelta = getReinforceSkillLevel(candidateSkills, jobName, [skillName])
         - getReinforceSkillLevel(currentSkills, jobName, [skillName]);
-      changes.selfStatSkillDelta += getExactAdjacentSkillValueDelta(info, 'Stat', levelDelta);
-      changes.auraStatDelta += getExactAdjacentSkillValueDelta(info, 'PartyStat', levelDelta);
-      changes.auraAttackDelta += getExactAdjacentSkillValueDelta(info, 'PartyAttack', levelDelta);
+      for (const [field, changeKey] of [
+        ['Stat', 'selfStatSkillDelta'],
+        ['PartyStat', 'auraStatDelta'],
+        ['PartyAttack', 'auraAttackDelta'],
+      ]) {
+        if (!hasSkillValue(info, [`previous${field}`, `current${field}`, `next${field}`])) continue;
+        const delta = getExactAdjacentSkillValueDelta(info, field, levelDelta);
+        if (delta == null) return null;
+        changes[changeKey] += delta;
+      }
       if (!levelDelta) return changes;
       const hasAuraValue = hasSkillValue(info, [
         'previousPartyStat',
@@ -109,16 +117,16 @@ export function createEnchantBufferRecommendation(deps) {
 
   function getExactAdjacentSkillValueDelta(info, field, levelDelta) {
     if (!levelDelta) return 0;
-    if (!Number.isInteger(levelDelta) || Math.abs(levelDelta) !== 1) return 0;
+    if (!Number.isInteger(levelDelta) || Math.abs(levelDelta) !== 1) return null;
     const currentField = `current${field}`;
     const targetField = `${levelDelta > 0 ? 'next' : 'previous'}${field}`;
     if (
       !Object.prototype.hasOwnProperty.call(info || {}, currentField)
       || !Object.prototype.hasOwnProperty.call(info || {}, targetField)
-    ) return 0;
+    ) return null;
     const current = Number(info[currentField]);
     const target = Number(info[targetField]);
-    return Number.isFinite(current) && Number.isFinite(target) ? target - current : 0;
+    return Number.isFinite(current) && Number.isFinite(target) ? target - current : null;
   }
 
   function getBufferItemSkillChanges(row, current, baseline) {
@@ -419,9 +427,9 @@ export function createEnchantBufferRecommendation(deps) {
         switchingStatDelta: Number(avatarStatChanges.switchingStatDelta || 0)
           + Number(itemSkillChanges.switchingStatDelta || 0),
         ...skillDelta,
-        auraStatDelta: Number(skillDelta.auraStatDelta || 0)
+        auraStatDelta: Number(skillDelta?.auraStatDelta || 0)
           + Number(itemSkillChanges.auraStatDelta || 0),
-        auraAttackDelta: Number(skillDelta.auraAttackDelta || 0)
+        auraAttackDelta: Number(skillDelta?.auraAttackDelta || 0)
           + Number(itemSkillChanges.auraAttackDelta || 0),
         buffSkillLevelDelta: Number(avatarSkillLevelChanges.buffSkillLevelDelta || 0)
           + Number(itemSkillChanges.buffSkillLevelDelta || 0),
@@ -488,13 +496,14 @@ export function createEnchantBufferRecommendation(deps) {
           : getBufferEnchantBaseRelativeChanges(row, current, baseline);
       let bufferSimulatorSupported = simulator?.role === 'buffer' && Boolean(bufferBaseRelativeChanges);
       let baseCandidateScore = calculateBufferScore(baseline, baseCandidateChanges);
-      if (bufferSimulatorSupported) {
+      let baseChangesResolved = false;
+      if (bufferSimulatorSupported || (row.sourceType === 'enchant' && bufferBaseRelativeChanges)) {
         try {
           baseCandidateScore = calculateBufferScore(
             baseline,
             resolveBufferNetChanges(
               row.sourceType === 'enchant' ? { [row.slot]: bufferBaseRelativeChanges } : {},
-              simulator.bufferSkillContexts,
+              simulator?.bufferSkillContexts || baseline.bufferSkillContexts,
               row.sourceType === 'creatureArtifact'
                 ? { [getCreatureArtifactType(row)]: bufferBaseRelativeChanges }
                 : {},
@@ -548,13 +557,16 @@ export function createEnchantBufferRecommendation(deps) {
                     rareAvatarSet: bufferBaseRelativeChanges,
                   }
                   : {},
-              getBufferRecommendationScopeSimulator(simulator, row, true),
+              getBufferRecommendationScopeSimulator(simulator || { baseBaseline: baseline }, row, true),
             ),
           );
+          baseChangesResolved = true;
         } catch {
           bufferSimulatorSupported = false;
         }
       }
+      // An unresolved skill change must not become a zero-cost skill loss in fallback scoring.
+      if (!baseChangesResolved && skillDelta == null) return;
       const baseIncrementalBuffScore = baseCandidateScore - baseScore;
       if (baseIncrementalBuffScore <= 0.0001) return;
       let candidateScore = baseCandidateScore;

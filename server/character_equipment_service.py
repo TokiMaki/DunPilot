@@ -144,34 +144,19 @@ SWITCHING_AVATAR_RESOLVED_PRICE_CACHE_VERSION = 2
 _SWITCHING_CREATURE_CANDIDATE_CACHE_LOCK = threading.Lock()
 _SWITCHING_CREATURE_CANDIDATE_CACHE = {}
 BUFFER_SWITCHING_SELF_STAT_SKILLS = {
-    "영광의 축복": {"수호의 은총", "보호의 징표", "신념의 오라", "신의 대행자", "디바인 플래쉬"},
-    "용맹의 축복": {"계시 : 아리아", "신실한 열정", "라파엘의 축복", "루클렌티스 엔젤"},
-    "금단의 저주": {"퍼페티어", "소악마", "어둠에 피는 장미", "불길한 눈웃음"},
-    "러블리 템포": {"센세이션", "유명세", "오늘의 주인공", "브랜드 뉴", "에피소드 오브 하모니"},
-    "squad::무기강화();": {"apius::전장정보();", "apius::대응체계();", "apius::제한해제();", "apius::하드코딩();", "squad::장갑강화();"},
+    "영광의 축복": {"수호의 은총", "성령의 세례", "신념의 오라", "신의 대행자", "디바인 플래쉬"},
+    "용맹의 축복": {"계시 : 아리아", "성령의 은혜", "신실한 열정", "라파엘의 축복", "루클렌티스 엔젤"},
+    "금단의 저주": {"퍼페티어", "간계", "소악마", "어둠에 피는 장미", "불길한 눈웃음"},
+    "러블리 템포": {"센세이션", "팬 레터", "유명세", "브랜드 뉴", "에피소드 오브 하모니"},
+    "squad::무기강화();": {"apius::전장정보();", "apius::분석보조();", "apius::대응체계();", "apius::제한해제();", "apius::하드코딩();"},
 }
+# Since the 2026-11-05 patch, buff stats use passives already included in town status.
 BUFFER_SCORE_SKILLS = {
-    "영광의 축복": {
-        "activeSelfStat": {"신념의 오라", "보호의 징표"},
-        "auraStat": {"신념의 오라"},
-        "auraAttack": {"신념의 오라"},
-    },
-    "용맹의 축복": {
-        "activeSelfStat": {"신실한 열정"},
-        "auraStat": {"신실한 열정", "대천사의 축복"},
-    },
-    "금단의 저주": {
-        "activeSelfStat": {"소악마"},
-        "auraStat": {"소악마"},
-    },
-    "러블리 템포": {
-        "activeSelfStat": {"유명세", "오늘의 주인공"},
-        "auraStat": {"유명세"},
-    },
-    "squad::무기강화();": {
-        "activeSelfStat": {"apius::대응체계();", "squad::장갑강화();"},
-        "auraStat": {"apius::대응체계();"},
-    },
+    "영광의 축복": {},
+    "용맹의 축복": {},
+    "금단의 저주": {},
+    "러블리 템포": {},
+    "squad::무기강화();": {},
 }
 BUFFER_BUFF_SKILL_LEVEL_CAPS = {
     "영광의 축복": 32,
@@ -2189,11 +2174,11 @@ def find_dealer_switching_buff_entry(payload: dict, is_dealer_crusader: bool = F
         if clean_text(entry.get("className")) == job_name
     ]
     for entry in class_entries:
-        if clean_text(entry.get("jobName")) == target_job_name:
+        if re.sub(r"\s+", "", clean_text(entry.get("jobName"))) == re.sub(r"\s+", "", target_job_name):
             return entry
     for entry in class_entries:
         normalized_entry_job = re.sub(r"\s*\((남|여)\)\s*$", "", clean_text(entry.get("jobName"))).strip()
-        if normalized_entry_job == target_job_name:
+        if re.sub(r"\s+", "", normalized_entry_job) == re.sub(r"\s+", "", target_job_name):
             return entry
     return {}
 

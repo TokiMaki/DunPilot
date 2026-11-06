@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import * as recommendationModule from '../src/dnfHellTool/enchantBufferRecommendation.js';
+import { createEnchantBufferSimulatorCalculation } from '../src/dnfHellTool/enchantBufferSimulatorCalculation.js';
+import { createEnchantBufferSimulatorSourceCalculation } from '../src/dnfHellTool/enchantBufferSimulatorSourceCalculation.js';
 
 const { createEnchantBufferRecommendation } = recommendationModule;
 
@@ -423,6 +425,65 @@ function testRecommendationRowBoundaries() {
   );
 }
 
+function testEnchantReplacementPreservesMultiLevelPassiveLoss() {
+  const dependencies = createDependencies();
+  const calculation = createEnchantBufferSimulatorCalculation({
+    ...dependencies,
+    getBuffLoadoutRowsForMetric: (rows) => rows || [],
+    getSelectedStatEffect: () => 0,
+  });
+  const sourceCalculation = createEnchantBufferSimulatorSourceCalculation({ ...dependencies, ...calculation });
+  const { getBufferRecommendationRows } = createRecommendation({ ...calculation, ...sourceCalculation });
+  const contextKey = 'priest:faith';
+  const netChanges = (value) => ({ selfStatSkillDelta: value, auraStatDelta: 0, auraAttackDelta: 0 });
+  const context = {
+    currentLevel: 30,
+    netChangesByLevel: { 28: netChanges(-45), 29: netChanges(-23), 30: netChanges(0) },
+  };
+  const baseline = {
+    isBuffer: true, bufferKey: 'maleCrusader', jobName: '프리스트(남)',
+    statName: '체력', stat: 10321, buffPower: 15000, buffAmplification: 20,
+    buffSkillLevel: 32, awakeningSkillLevel: 37,
+    currentSelfStatSkills: {
+      '신념의 오라': { level: 30, previousStat: 644, currentStat: 667, nextStat: 689 },
+    },
+    bufferSkillContexts: { [contextKey]: context, [`${contextKey}:switching`]: context },
+  };
+  const current = {
+    slot: '벨트', effects: { allStat: 100 },
+    reinforceSkill: [{ jobName: '프리스트(남)', skills: [{ name: '신념의 오라', value: 2 }] }],
+    bufferSkillContributions: [{ contextKey, levelContribution: 2 }],
+  };
+  const silver = {
+    sourceType: 'enchant', role: 'buffer', slot: '벨트', itemId: 'silver-belt',
+    effects: { allStat: 110 }, reinforceSkill: [], bufferSkillContributions: [],
+    acquisition: { label: '은화 구매' },
+  };
+  const evaluate = (row, activeBaseline = baseline, simulator = null) => getBufferRecommendationRows(
+    [row], [current], null, null, null, activeBaseline, false, simulator,
+  );
+  assert.deepEqual(evaluate(silver), [], 'exact level 28 loss outweighs the direct +10 stat');
+  const [improvement] = evaluate({ ...silver, effects: { allStat: 200 } });
+  const { calculateBufferScore } = createRecommendation();
+  assertClose(improvement.incrementalBuffScore,
+    calculateBufferScore(baseline, { statDelta: 100, selfStatSkillDelta: -45 })
+      - calculateBufferScore(baseline));
+  assert.deepEqual(evaluate(silver, { ...baseline, bufferSkillContexts: {} }), [],
+    'missing level data must not turn a two-level loss into zero');
+  const incompleteBaseline = { ...baseline, bufferSkillContexts: {
+    [contextKey]: { ...context, netChangesByLevel: { 30: netChanges(0) } },
+    [`${contextKey}:switching`]: context,
+  } };
+  assert.deepEqual(evaluate(silver, incompleteBaseline, {
+    role: 'buffer', baseBaseline: incompleteBaseline,
+    bufferSkillContexts: incompleteBaseline.bufferSkillContexts,
+  }), [], 'an unavailable target level must not fall back to direct stats alone');
+  assert.equal(evaluate({ ...silver, reinforceSkill: current.reinforceSkill,
+    bufferSkillContributions: current.bufferSkillContributions },
+  { ...baseline, bufferSkillContexts: {} }).length, 1,
+  'unchanged passive levels retain normal stat-only recommendations');
+}
+
 function testSimulatorResolutionFailureFallsBackToBaseScoring() {
   const resolverCalls = [];
   const { getBufferRecommendationRows } = createRecommendation({
@@ -684,6 +745,7 @@ function testTopTierMaterialAndAuctionAlternativesRemainSeparate() {
 }
 
 const tests = [
+  testEnchantReplacementPreservesMultiLevelPassiveLoss,
   testTopTierMaterialAndAuctionAlternativesRemainSeparate,
   testRareAvatarSetUsesCurrentAndSwitchingStatsSeparately,
   testFactoryContract,
