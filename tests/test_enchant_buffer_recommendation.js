@@ -463,10 +463,13 @@ function testEnchantReplacementPreservesMultiLevelPassiveLoss() {
     [row], [current], null, null, null, activeBaseline, false, simulator,
   );
   assert.deepEqual(evaluate(silver), [], 'exact level 28 loss outweighs the direct +10 stat');
-  const [improvement] = evaluate({ ...silver, effects: { allStat: 200 } });
+  const [improvement] = evaluate({ ...silver, effects: { allStat: 185 } });
+  assert.equal(improvement.bufferStatDelta, 85);
+  assert.equal(improvement.bufferSkillDelta.primaryLevels, -2,
+    'tooltip retains passive level loss even when the adjacent-only calculation cannot resolve it');
   const { calculateBufferScore } = createRecommendation();
   assertClose(improvement.incrementalBuffScore,
-    calculateBufferScore(baseline, { statDelta: 100, selfStatSkillDelta: -45 })
+    calculateBufferScore(baseline, { statDelta: 85, selfStatSkillDelta: -45 })
       - calculateBufferScore(baseline));
   assert.deepEqual(evaluate(silver, { ...baseline, bufferSkillContexts: {} }), [],
     'missing level data must not turn a two-level loss into zero');

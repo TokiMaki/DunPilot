@@ -83,7 +83,6 @@ export function createEnchantBufferRecommendation(deps) {
     const currentSkills = current?.reinforceSkill || [];
     const hasSkillValue = (info, fields) => fields.some((field) => Number(info?.[field] || 0) !== 0);
     return Object.entries(baseline.currentSelfStatSkills || {}).reduce((changes, [skillName, info]) => {
-      if (!changes) return null;
       const levelDelta = getReinforceSkillLevel(candidateSkills, jobName, [skillName])
         - getReinforceSkillLevel(currentSkills, jobName, [skillName]);
       for (const [field, changeKey] of [
@@ -92,9 +91,9 @@ export function createEnchantBufferRecommendation(deps) {
         ['PartyAttack', 'auraAttackDelta'],
       ]) {
         if (!hasSkillValue(info, [`previous${field}`, `current${field}`, `next${field}`])) continue;
+        if (changes[changeKey] == null) continue;
         const delta = getExactAdjacentSkillValueDelta(info, field, levelDelta);
-        if (delta == null) return null;
-        changes[changeKey] += delta;
+        changes[changeKey] = delta == null ? null : changes[changeKey] + delta;
       }
       if (!levelDelta) return changes;
       const hasAuraValue = hasSkillValue(info, [
@@ -566,7 +565,11 @@ export function createEnchantBufferRecommendation(deps) {
         }
       }
       // An unresolved skill change must not become a zero-cost skill loss in fallback scoring.
-      if (!baseChangesResolved && skillDelta == null) return;
+      if (!baseChangesResolved && [
+        skillDelta.selfStatSkillDelta,
+        skillDelta.auraStatDelta,
+        skillDelta.auraAttackDelta,
+      ].some((value) => value == null)) return;
       const baseIncrementalBuffScore = baseCandidateScore - baseScore;
       if (baseIncrementalBuffScore <= 0.0001) return;
       let candidateScore = baseCandidateScore;
